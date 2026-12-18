@@ -51,6 +51,7 @@ _CC_ENV_MAP = (
 
 class RolloutTrialConfig(TrialConfig):
     build_timeout_sec: int | None = None
+    messages_session: str | None = None
 
 
 class RolloutTrialQueue(TrialQueue):
@@ -59,6 +60,10 @@ class RolloutTrialQueue(TrialQueue):
 
         super()._setup_hooks(trial)
         apply_build_timeout(trial, trial.config.build_timeout_sec)
+        if trial.config.messages_session:
+            from runfield_messages import attach_bridge
+
+            attach_bridge(trial)
 
 
 def configure_trial(template: TrialConfig, request: dict, trials_dir: Path) -> TrialConfig:
@@ -90,10 +95,15 @@ def configure_trial(template: TrialConfig, request: dict, trials_dir: Path) -> T
     for key in ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
                 "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"):
         env[key] = model
-    headers = build_request_headers(os.environ.get("MODEL_REQUEST_CONFIG_JSON", ""), request["session_id"])
+    bridge = request["environment_type"] == "runfield" and os.environ.get("RL_RUNFIELD_MESSAGES_ORIGIN")
+    headers = {} if bridge else build_request_headers(os.environ.get("MODEL_REQUEST_CONFIG_JSON", ""), request["session_id"])
     env["ANTHROPIC_CUSTOM_HEADERS"] = render_header_lines(env.get("ANTHROPIC_CUSTOM_HEADERS", ""), headers)
     kwargs = agent["kwargs"]
-    if request.get("api_base"):
+    if bridge:
+        from runfield_messages import configure_bridge
+
+        configure_bridge(data, request["session_id"])
+    elif request.get("api_base"):
         base = request["api_base"].rstrip("/").removesuffix("/chat/completions").removesuffix("/v1")
         kwargs["api_base"] = base + "/v1/chat/completions"
         env["ANTHROPIC_BASE_URL"] = os.environ.get("ANTHROPIC_BASE_URL") or base

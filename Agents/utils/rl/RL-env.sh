@@ -19,6 +19,10 @@ RL_MAX_CONCURRENT="${RL_MAX_CONCURRENT:-16}"
 # Native Runfield only. Space out trial starts without lowering the in-flight limit.
 RL_RUNFIELD_START_INTERVAL_MS="${RL_RUNFIELD_START_INTERVAL_MS:-0}"
 
+# Optional native Claude Code relay for Runfield sandboxes without a model route.
+RL_RUNFIELD_MESSAGES_ORIGIN="${RL_RUNFIELD_MESSAGES_ORIGIN:-}"
+RL_RUNFIELD_TEXT_ONLY="${RL_RUNFIELD_TEXT_ONLY:-0}"
+
 # Default agent is claude-code for this repo.  Set RL_AGENT=terminus-2 to compare
 # with the current Miles/Polar remote Harbor runner behavior.
 RL_AGENT="${RL_AGENT:-claude-code}"

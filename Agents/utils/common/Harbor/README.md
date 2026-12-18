@@ -118,6 +118,21 @@ hook replay is not yet supported by the native queue. Benchmark tracing is
 unchanged. Native RL logs/results live under the submission's `$JOBS_ROOT`;
 they do not use the fixed-benchmark aggregate monitor or summary.
 
+### Native Runfield without a sandbox-to-model route
+
+When the Fleet host can reach the model proxy but sandboxes cannot, set
+`RL_RUNFIELD_MESSAGES_ORIGIN` on the listener to the trusted proxy origin
+(for example, `http://model-proxy.example:8080`). Leave it empty for direct
+access. The relay requires the Claude Code Toolkit and
+`AGENT_FLEET_PROXY_AUTH_SECRET` on the host. It overrides the trial model
+endpoint and keeps the proxy credential on the host.
+
+Claude Code uses a loopback receiver during the agent phase. The worker
+forwards only Messages and token-count requests through Runfield workspace
+files. Each encoded file must fit within 1 MiB. For text-only policies,
+`RL_RUNFIELD_TEXT_ONLY=1` replaces image and document blocks with a prompt
+to inspect the original file before transfer. The default preserves media.
+
 ### Optional Claude Code system prompt for RL
 
 From the repository root, set this before starting the rollout listener to use

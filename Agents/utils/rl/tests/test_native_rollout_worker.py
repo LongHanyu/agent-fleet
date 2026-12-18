@@ -204,6 +204,25 @@ class NativeRolloutTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "matching the request backend"):
             configure_trial(template, self.request(), Path("/trials"))
 
+    def test_relay_binds_runfield_to_host_settings_only(self):
+        host = {"RL_RUNFIELD_MESSAGES_ORIGIN": "http://proxy.example:8080",
+                "AGENT_FLEET_PROXY_AUTH_SECRET": "host-only"}
+        with patch.dict(os.environ, host):
+            direct = configure_trial(self.template, self.request(), Path("/trials"))
+            self.assertIsNone(direct.messages_session)
+            self.assertEqual(direct.agent.env["ANTHROPIC_BASE_URL"], "http://model-one")
+            template = build_default_trial_config(host | {"RL_ENVIRONMENT_TYPE": "runfield"})
+            request = self.request() | {"environment_type": "runfield"}
+            config = configure_trial(template, request, Path("/trials"))
+            self.assertEqual(config.messages_session, request["session_id"])
+            self.assertEqual(config.agent.env["ANTHROPIC_BASE_URL"], "http://127.0.0.1:18301")
+            self.assertNotIn("host-only", repr(config.agent.env))
+            self.assertNotIn("model-one", repr(config.agent.kwargs))
+            self.assertNotIn("X-Backend", repr(config.agent.env))
+            os.environ["RL_RUNFIELD_MESSAGES_ORIGIN"] += "/other"
+            with self.assertRaisesRegex(ValueError, "origin"):
+                configure_trial(template, request, Path("/trials"))
+
     def test_refuses_unreconciled_active_requests(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
