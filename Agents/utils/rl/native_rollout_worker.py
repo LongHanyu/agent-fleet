@@ -160,6 +160,13 @@ async def serve(template: TrialConfig, root: Path, trials: Path, limit: int) -> 
         path.unlink()
         LOG.info("finish request=%s reward=%s exception=%s", request["request_id"], reward, error)
 
+    interval = 0
+    if template.environment.import_path == NATIVE_BACKEND_IMPORTS["runfield"]:
+        interval = int(os.environ.get("RL_RUNFIELD_START_INTERVAL_MS", "0")) / 1000
+        if interval < 0:
+            raise ValueError("RL_RUNFIELD_START_INTERVAL_MS must be nonnegative")
+    loop = asyncio.get_running_loop()
+    next_start = 0.0
     tasks: set[asyncio.Task] = set()
     try:
         while not stopping.is_set():
@@ -178,12 +185,22 @@ async def serve(template: TrialConfig, root: Path, trials: Path, limit: int) -> 
                     except FileNotFoundError:
                         continue
                 for _, path in sorted(queued):
+                    # Pace claims before the atomic rename so timed-out requests
+                    # remain removable and shutdown never drains the backlog.
+                    delay = next_start - loop.time()
+                    if delay > 0:
+                        try:
+                            await asyncio.wait_for(stopping.wait(), timeout=delay)
+                            break
+                        except asyncio.TimeoutError:
+                            pass
                     target = active / path.name
                     try:
                         path.rename(target)
                     except FileNotFoundError:
                         continue
                     tasks.add(asyncio.create_task(run(target)))
+                    next_start = loop.time() + interval
                     if len(tasks) == limit:
                         break
             try:

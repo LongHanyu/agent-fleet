@@ -16,6 +16,8 @@ RL_DISABLED_TASK_IDS="${RL_DISABLED_TASK_IDS:-}"
 
 RL_TRIALS_DIR="${RL_TRIALS_DIR:-${OUTPUT_ROOT:-/workspace/runs}/rl-remote-trials}"
 RL_MAX_CONCURRENT="${RL_MAX_CONCURRENT:-16}"
+# Native Runfield only. Space out trial starts without lowering the in-flight limit.
+RL_RUNFIELD_START_INTERVAL_MS="${RL_RUNFIELD_START_INTERVAL_MS:-0}"
 
 # Default agent is claude-code for this repo.  Set RL_AGENT=terminus-2 to compare
 # with the current Miles/Polar remote Harbor runner behavior.

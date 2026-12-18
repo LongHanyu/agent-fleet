@@ -97,6 +97,11 @@ use tasks with published image digests. For YiCloud OpenSandbox, set
 `RL_ENVIRONMENT_TYPE=opensandbox` before setup and provide its sandbox
 credentials and cached runtime settings. Use `--help` for listener options.
 
+If a burst of Runfield creates times out, set `RL_RUNFIELD_START_INTERVAL_MS`
+on the listener. For example, `250` spaces out new trials to at most four
+starts per second per native worker. The default is `0` (no pacing).
+`RL_MAX_CONCURRENT` still bounds the total number of in-flight trials.
+
 By default the native worker builds a Harbor trial template from the rollout
 settings. Set `HARBOR_VERIFIER_XDIST_WORKERS` to cap pytest-xdist auto workers.
 A supplied `--trial-config` or `RL_NATIVE_TRIAL_CONFIG` JSON takes precedence,

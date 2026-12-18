@@ -299,10 +299,15 @@ class NativeRolloutTest(unittest.TestCase):
             asyncio.run(exercise(Path(directory)))
 
     def test_queue_preserves_result_contract_and_bounds_admission(self):
-        async def exercise(root):
+        from native_rollout_worker import NATIVE_BACKEND_IMPORTS
+
+        async def exercise(root, backend):
+            self.template.environment.import_path = NATIVE_BACKEND_IMPORTS[backend]
             from types import SimpleNamespace
             running = peak = completed = 0
             admitted = []
+            starts = []
+            overlapping = asyncio.Event()
             original_glob = Path.glob
 
             def newest_first(path, pattern):
@@ -321,7 +326,10 @@ class NativeRolloutTest(unittest.TestCase):
                     admitted.append(config.trial_name)
                     running += 1
                     peak = max(peak, running)
-                    await asyncio.sleep(0.02)
+                    starts.append(time.monotonic())
+                    if running == 2:
+                        overlapping.set()
+                    await asyncio.wait_for(overlapping.wait(), 2)
                     target = config.trials_dir / config.trial_name
                     target.mkdir(parents=True)
                     (target / "result.json").write_text(json.dumps({"agent_result": {}, "verifier_result": {"rewards": {"reward": 0}}}))
@@ -332,7 +340,7 @@ class NativeRolloutTest(unittest.TestCase):
             (root / "pending").mkdir()
             for index in range(5):
                 path = root / "pending" / f"{index}.json"
-                path.write_text(json.dumps(self.request(str(index))))
+                path.write_text(json.dumps(self.request(str(index)) | {"environment_type": backend}))
                 timestamp = (index + 1) * 1_000_000_000
                 os.utime(path, ns=(timestamp, timestamp))
             with patch("native_rollout_worker.RolloutTrialQueue", Queue), patch.object(Path, "glob", newest_first):
@@ -345,6 +353,8 @@ class NativeRolloutTest(unittest.TestCase):
                     self.assertEqual(completed, 5)
                     self.assertEqual(admitted, [str(index) for index in range(5)])
                     self.assertEqual(peak, 2)
+                    if backend == "runfield":
+                        self.assertGreaterEqual(starts[1] - starts[0], 0.04)
                     for path in (root / "results").glob("*.json"):
                         result = json.loads(path.read_text())
                         self.assertTrue(result["ok"])
@@ -354,8 +364,13 @@ class NativeRolloutTest(unittest.TestCase):
                     worker.cancel()
                     await asyncio.gather(worker, return_exceptions=True)
 
-        with tempfile.TemporaryDirectory() as directory:
-            asyncio.run(exercise(Path(directory)))
+        for backend in ("opensandbox", "runfield"):
+            with (
+                self.subTest(backend=backend),
+                tempfile.TemporaryDirectory() as directory,
+                patch.dict(os.environ, RL_RUNFIELD_START_INTERVAL_MS="50"),
+            ):
+                asyncio.run(exercise(Path(directory), backend))
 
     def test_build_default_trial_config_synthesizes_opensandbox_template(self):
         template = build_default_trial_config({
